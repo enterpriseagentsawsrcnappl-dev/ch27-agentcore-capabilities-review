@@ -1,0 +1,24 @@
+# Local stack: the API plus PostgreSQL 16 with pgvector.
+# Run: docker compose up --build   then open http://localhost:19027/docs
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: review
+      POSTGRES_PASSWORD: review-local
+      POSTGRES_DB: review
+    ports: ["25027:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U review -d review"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      REVIEW_DATABASE_URL: postgresql://review:review-local@postgres:5432/review
+      REVIEW_MODEL_PROVIDER: offline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["19027:8000"]
