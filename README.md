@@ -5,14 +5,98 @@ mapped to an Amazon Bedrock AgentCore capability (Runtime, Gateway, Memory, Iden
 custom code, with a documentation citation and the reason. Every mapping starts as `pending`. Only an architect
 or reviewer accepts or rejects it, and the decision is logged. The export writes the boundary decisions table.
 
-PRD: [PRD-CH27-AGENTCORE-CAPABILITIES-REVIEW](../../../PRDs/PRD-CH27-AGENTCORE-CAPABILITIES-REVIEW.md)
+## Architecture and flow diagrams
+
+### Architecture
+
+Full description: [docs/architecture.md](docs/architecture.md)
+
+```mermaid
+flowchart LR
+    AR["Architect or reviewer"] --> API["FastAPI app (app/main.py)"]
+    MC["MCP client"] --> MCP["MCP server (app/mcp_server.py)"]
+    API --> RA["ReviewAgent (app/agent.py)"]
+    MCP --> RA
+    RA --> LG["LangGraph StateGraph: extract, map, validate"]
+    LG --> TL["Tools (app/tools.py)"]
+    API --> TL
+    MCP --> TL
+    LG --> MP["Mapper (app/llm.py)"]
+    MP -.-> BM["BedrockMapper, optional Amazon Bedrock"]
+    TL --> CAT["Fixed AgentCore capability and DOC section catalogue"]
+    TL --> ST["Store (app/store.py)"]
+    ST --> PG[("PostgreSQL records: user, design, mapping, decision, section")]
+```
+
+### Request flow
+
+Full description: [docs/request-flow.md](docs/request-flow.md)
+
+```mermaid
+sequenceDiagram
+    participant AR as Architect
+    participant API as FastAPI (app/main.py)
+    participant RA as ReviewAgent (app/agent.py)
+    participant MP as Mapper (app/llm.py)
+    participant TL as Tools (app/tools.py)
+    participant ST as Store (app/store.py)
+    AR->>API: POST /v1/designs with X-User-Id and design text
+    API->>API: current_user and architect role check
+    API->>RA: review(design_id, title, text)
+    RA->>TL: extract_requirements (REQ: lines)
+    RA->>MP: map each requirement to a capability or custom code
+    RA->>TL: validate_mappings (unmapped or uncited rows)
+    RA->>ST: put design and pending mapping records
+    RA-->>API: Review with status ready_for_review or needs_review
+    API-->>AR: 201 ReviewOut JSON with pending mappings
+```
+
+### Agentic flow
+
+Full description: [docs/agentic-flow.md](docs/agentic-flow.md)
+
+```mermaid
+stateDiagram-v2
+    [*] --> extract
+    extract --> map: requirements from REQ lines
+    map --> validate: one pending mapping per requirement
+    validate --> ready_for_review: no issues
+    validate --> needs_review: issues found
+    ready_for_review --> [*]
+    needs_review --> [*]
+```
+
+### MCP and agent invocations
+
+Full description: [docs/mcp-agent-invocations.md](docs/mcp-agent-invocations.md)
+
+```mermaid
+sequenceDiagram
+    participant C as MCP client
+    participant M as MCP server (app/mcp_server.py)
+    participant RA as ReviewAgent (app/agent.py)
+    participant TL as Tools (app/tools.py)
+    participant ST as Store (app/store.py)
+    C->>M: tool design.review(design_id, title, text)
+    M->>M: _bind_default builds store and agent once
+    M->>RA: review(design_id, title, text)
+    RA->>ST: put design and pending mapping records
+    M-->>C: status, issues, pending mappings
+    C->>M: tool mapping.list(design_id)
+    M->>ST: list mapping records for the design
+    M-->>C: mappings with citations and decision state
+    C->>M: tool boundary.export(design_id)
+    M->>TL: export_rows(store, design_id)
+    TL->>ST: read mapping and decision records
+    M-->>C: boundary decisions table rows
+```
 
 ## Architecture
 
 - `app/agent.py`: the review workflow as a LangGraph `StateGraph`:
   `extract -> map -> validate -> ready_for_review | needs_review`. The graph never accepts a mapping. It also
   holds the reference-evaluation run (`evaluate_reference`) that compares the mapper with the architect labels on
-  15 reference designs. The graph is used because the PRD has a multi-step workflow and a validation gate.
+  15 reference designs. The graph is used because the flow has a multi-step workflow and a validation gate.
 - `app/tools.py`: plain-Python tools (`extract_requirements`, `map_requirement`, `validate_mappings`, `decide`,
   `export_rows`, `export_csv`). `decide` checks that the caller's role covers the mapping's capability (403 otherwise).
   Nothing in this file decides on its own.
@@ -95,8 +179,8 @@ Acceptance criteria covered offline:
   fixed local catalogue (`DOC-*` identifiers), not a live read of AgentCore documentation or the AgentCore APIs.
 - The 85% agreement is measured on the 15 reference designs in the seed data, which are synthetic. It is not a
   measurement on the architecture team's real designs.
-- AWS deployment (infrastructure as code), dashboards and the runbook (PRD week 2) are not part of this project.
-  Amazon S3 and Amazon DynamoDB, named in the PRD, are not used; the store is PostgreSQL.
+- AWS deployment (infrastructure as code), dashboards and the runbook are not part of this project.
+  Amazon S3 and Amazon DynamoDB, named in the target design, are not used; the store is PostgreSQL.
 
 ## Docker check (recorded)
 

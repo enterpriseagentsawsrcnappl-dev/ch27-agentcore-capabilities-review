@@ -25,8 +25,7 @@ app = FastAPI(
     title="AgentCore Capability Boundary Review (ch27)",
     version="0.1.0",
     description="Maps each design requirement to an AgentCore capability or to custom code, cites the documentation "
-                "section, and records the architect's accept or reject. Synthetic designs only; no AWS calls. "
-                "PRD: PRD-CH27-AGENTCORE-CAPABILITIES-REVIEW.",
+                "section, and records the architect's accept or reject. Synthetic designs only; no AWS calls.",
 )
 
 

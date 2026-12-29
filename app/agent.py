@@ -1,4 +1,4 @@
-"""Boundary review workflow as a LangGraph StateGraph (the PRD has a multi-step workflow and a validation gate).
+"""Boundary review workflow as a LangGraph StateGraph (the flow has a multi-step workflow and a validation gate).
 
 extract -> map -> validate -> ready_for_review | needs_review. Every mapping starts as "pending": the graph never
 accepts anything. Architects accept or reject through tools.decide, which records who decided.
